@@ -60,7 +60,7 @@ con = init_db()
 
 # --- Helpers ---
 def log_action(action, detail, user="system"):
-    con.execute("INSERT INTO queries (id, action, detail, user, created_at) VALUES (?, ?, ?, ?, ?)",
+    con.execute("INSERT INTO activity_log (id, action, detail, user, created_at) VALUES (?, ?, ?, ?, ?)",
                 (uuid.uuid4().hex, action, detail, user, datetime.datetime.utcnow().isoformat()))
     con.commit()
 
