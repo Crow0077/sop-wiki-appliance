@@ -1,0 +1,10 @@
+{$DOMAIN:localhost} {
+    reverse_proxy /api/* api:8090
+    reverse_proxy /mcp api:8090
+    reverse_proxy /auth.md api:8090
+    reverse_proxy /* dashboard:80
+    
+    log {
+        output file /data/access.log
+    }
+}

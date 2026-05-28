@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOP Wiki</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
+    a { color: #38bdf8; text-decoration: none; }
+    .app { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    nav { display: flex; gap: 10px; margin-bottom: 20px; background: #1e293b; padding: 10px 20px; border-radius: 8px; }
+    nav a { padding: 8px 16px; border-radius: 6px; font-size: 14px; }
+    nav a:hover { background: #334155; }
+    nav a.router-link-active { background: #3b82f6; color: white; }
+    .card { background: #1e293b; border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+    .card h2 { margin-bottom: 16px; font-size: 18px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .stat { text-align: center; padding: 20px; }
+    .stat-value { font-size: 36px; font-weight: 700; }
+    .stat-label { font-size: 12px; color: #64748b; text-transform: uppercase; margin-top: 4px; }
+    .btn { display: inline-block; padding: 8px 16px; background: #3b82f6; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; }
+    .btn:hover { background: #2563eb; }
+    .btn-danger { background: #ef4444; }
+    .btn-danger:hover { background: #dc2626; }
+    .btn-sm { padding: 4px 10px; font-size: 12px; }
+    input, textarea, select { width: 100%; padding: 8px 12px; background: #334155; border: 1px solid #475569; border-radius: 6px; color: #e2e8f0; font-size: 14px; margin-bottom: 12px; }
+    textarea { min-height: 100px; font-family: monospace; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #334155; font-size: 14px; }
+    th { color: #94a3b8; font-weight: 600; text-transform: uppercase; font-size: 12px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    .badge-green { background: #22c55e20; color: #22c55e; }
+    .badge-yellow { background: #eab30820; color: #eab308; }
+    .badge-blue { background: #3b82f620; color: #3b82f6; }
+    .flex { display: flex; gap: 8px; align-items: center; }
+    .mt-4 { margin-top: 16px; }
+    .mb-4 { margin-bottom: 16px; }
+    .answer-box { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 16px; margin-top: 12px; white-space: pre-wrap; line-height: 1.6; }
+    @media (max-width: 768px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { createApp, ref, reactive, onMounted, computed } from 'vue'
+    import { createRouter, createWebHistory } from 'vue-router'
+
+    const API = window.location.origin
+
+    // --- Views ---
+    const Home = {
+      template: `&lt;div&gt;
+        &lt;div class="grid-3 mb-4"&gt;
+          &lt;div class="card stat"&gt;&lt;div class="stat-value"&gt;{{stats.documents}}&lt;/div&gt;&lt;div class="stat-label"&gt;Documents&lt;/div&gt;&lt;/div&gt;
+          &lt;div class="card stat"&gt;&lt;div class="stat-value"&gt;{{stats.queries}}&lt;/div&gt;&lt;div class="stat-label"&gt;Queries&lt;/div&gt;&lt;/div&gt;
+          &lt;div class="card stat"&gt;&lt;div class="stat-value"&gt;{{stats.helpful_answers}}&lt;/div&gt;&lt;div class="stat-label"&gt;Helpful ✓&lt;/div&gt;&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div class="grid-2"&gt;
+          &lt;div class="card"&gt;
+            &lt;h2&gt;Ask your SOPs&lt;/h2&gt;
+            &lt;input v-model="question" placeholder="e.g. What is the protocol for mold remediation?" @keyup.enter="ask" /&gt;
+            &lt;button class="btn" @click="ask" :disabled="loading"&gt;{{loading ? 'Thinking...' : 'Ask'}}&lt;/button&gt;
+            &lt;div v-if="answer" class="answer-box"&gt;
+              &lt;div class="flex mb-4"&gt;&lt;span&gt;Confidence: &lt;strong&gt;{{(confidence*100).toFixed(0)}}%&lt;/strong&gt;&lt;/span&gt;&lt;span v-if="answer" class="badge" :class="confidence > 0.5 ? 'badge-green' : 'badge-yellow'"&gt;{{confidence > 0.5 ? 'Confident' : 'Uncertain'}}&lt;/span&gt;&lt;/div&gt;
+              {{answer}}
+              &lt;div class="flex mt-4"&gt;&lt;button class="btn btn-sm" @click="feedback('helpful')"&gt;Helpful&lt;/button&gt;&lt;button class="btn btn-sm btn-danger" @click="feedback('not_helpful')"&gt;Not Helpful&lt;/button&gt;&lt;/div&gt;
+            &lt;/div&gt;
+          &lt;/div&gt;
+          &lt;div class="card"&gt;
+            &lt;h2&gt;Quick Links&lt;/h2&gt;
+            &lt;ul style="list-style:none"&gt;
+              &lt;li class="mb-4"&gt;📄 &lt;a href="#/documents"&gt;Manage Documents&lt;/a&gt;&lt;/li&gt;
+              &lt;li class="mb-4"&gt;⚙️ &lt;a href="#/settings"&gt;Settings&lt;/a&gt;&lt;/li&gt;
+              &lt;li class="mb-4"&gt;📋 &lt;a href="#/activity"&gt;Activity Log&lt;/a&gt;&lt;/li&gt;
+              &lt;li&gt;🔄 MCP endpoint: &lt;code&gt;{{window.location.origin}}/mcp&lt;/code&gt;&lt;/li&gt;
+              &lt;li&gt;🤖 Auth.md: &lt;code&gt;{{window.location.origin}}/auth.md&lt;/code&gt;&lt;/li&gt;
+            &lt;/ul&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;`,
+      setup() {
+        const stats = ref({documents:0,queries:0,helpful_answers:0})
+        const question = ref('')
+        const answer = ref('')
+        const confidence = ref(0)
+        const loading = ref(false)
+        let lastQueryId = ''
+
+        onMounted(async () => {
+          const r = await fetch(API+'/api/stats')
+          stats.value = await r.json()
+        })
+
+        async function ask() {
+          if (!question.value.trim()) return
+          loading.value = true
+          const r = await fetch(API+'/api/query', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question: question.value})})
+          const data = await r.json()
+          answer.value = data.answer
+          confidence.value = data.confidence
+          lastQueryId = data.query_id
+          loading.value = false
+          const s = await fetch(API+'/api/stats')
+          stats.value = await s.json()
+        }
+
+        async function feedback(fb) {
+          if (!lastQueryId) return
+          await fetch(API+'/api/query/'+lastQueryId+'/feedback', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({feedback: fb})})
+        }
+
+        return { stats, question, answer, confidence, loading, ask, feedback, window }
+      }
+    }
+
+    const Documents = {
+      template: `&lt;div&gt;
+        &lt;div class="grid-2"&gt;
+          &lt;div class="card"&gt;
+            &lt;h2&gt;Upload Document&lt;/h2&gt;
+            &lt;select v-model="category"&gt;&lt;option&gt;general&lt;/option&gt;&lt;option&gt;hvac&lt;/option&gt;&lt;option&gt;dental&lt;/option&gt;&lt;option&gt;legal&lt;/option&gt;&lt;option&gt;safety&lt;/option&gt;&lt;/select&gt;
+            &lt;input type="file" ref="fileInput" accept=".md,.txt,.pdf" /&gt;
+            &lt;button class="btn" @click="upload"&gt;Upload&lt;/button&gt;
+            &lt;div v-if="uploadMsg" style="margin-top:8px" :class="uploadOk ? 'badge badge-green' : 'badge badge-yellow'"&gt;{{uploadMsg}}&lt;/div&gt;
+          &lt;/div&gt;
+          &lt;div class="card"&gt;
+            &lt;h2&gt;Quick Add&lt;/h2&gt;
+            &lt;input v-model="quickTitle" placeholder="Document title" /&gt;
+            &lt;select v-model="quickCategory"&gt;&lt;option&gt;general&lt;/option&gt;&lt;option&gt;hvac&lt;/option&gt;&lt;option&gt;dental&lt;/option&gt;&lt;option&gt;legal&lt;/option&gt;&lt;option&gt;safety&lt;/option&gt;&lt;/select&gt;
+            &lt;textarea v-model="quickContent" placeholder="Paste or type SOP content here..." rows="6"&gt;&lt;/textarea&gt;
+            &lt;button class="btn" @click="quickAdd"&gt;Save&lt;/button&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div class="card"&gt;
+          &lt;h2&gt;All Documents ({{docs.length}})&lt;/h2&gt;
+          &lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Title&lt;/th&gt;&lt;th&gt;Category&lt;/th&gt;&lt;th&gt;Words&lt;/th&gt;&lt;th&gt;Uploaded&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+            &lt;tbody&gt;&lt;tr v-for="d in docs" :key="d.id"&gt;
+              &lt;td&gt;{{d.title}}&lt;/td&gt;&lt;td&gt;&lt;span class="badge badge-blue"&gt;{{d.category}}&lt;/span&gt;&lt;/td&gt;&lt;td&gt;{{d.word_count}}&lt;/td&gt;&lt;td&gt;{{d.uploaded_at?.slice(0,10)}}&lt;/td&gt;
+              &lt;td&gt;&lt;button class="btn btn-sm btn-danger" @click="remove(d.id)"&gt;✕&lt;/button&gt;&lt;/td&gt;
+            &lt;/tr&gt;&lt;/tbody&gt;
+          &lt;/table&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;`,
+      setup() {
+        const docs = ref([])
+        const category = ref('general')
+        const fileInput = ref(null)
+        const uploadMsg = ref('')
+        const uploadOk = ref(false)
+        const quickTitle = ref('')
+        const quickCategory = ref('general')
+        const quickContent = ref('')
+
+        onMounted(async () => {
+          const r = await fetch(API+'/api/documents')
+          docs.value = await r.json()
+        })
+
+        async function upload() {
+          const file = fileInput.value?.files?.[0]
+          if (!file) return
+          const form = new FormData()
+          form.append('file', file)
+          form.append('category', category.value)
+          const r = await fetch(API+'/api/documents/upload', {method:'POST', body: form})
+          const data = await r.json()
+          uploadMsg.value = data.status === 'ok' ? 'Uploaded!' : 'Failed'
+          uploadOk.value = data.status === 'ok'
+          const rd = await fetch(API+'/api/documents')
+          docs.value = await rd.json()
+        }
+
+        async function quickAdd() {
+          if (!quickContent.value.trim()) return
+          const blob = new Blob([quickContent.value], {type:'text/plain'})
+          const file = new File([blob], (quickTitle.value || 'untitled') + '.md')
+          const form = new FormData()
+          form.append('file', file)
+          form.append('category', quickCategory.value)
+          await fetch(API+'/api/documents/upload', {method:'POST', body: form})
+          quickTitle.value = ''
+          quickContent.value = ''
+          const r = await fetch(API+'/api/documents')
+          docs.value = await r.json()
+        }
+
+        async function remove(id) {
+          await fetch(API+'/api/documents/'+id, {method:'DELETE'})
+          const r = await fetch(API+'/api/documents')
+          docs.value = await r.json()
+        }
+
+        return { docs, category, fileInput, upload, uploadMsg, uploadOk, quickTitle, quickCategory, quickContent, quickAdd, remove }
+      }
+    }
+
+    const Settings = {
+      template: `&lt;div class="card"&gt;
+        &lt;h2&gt;LLM Configuration&lt;/h2&gt;
+        &lt;label&gt;Provider&lt;/label&gt;&lt;select v-model="cfg.llm.provider"&gt;
+          &lt;option value="ollama"&gt;Ollama (local, free)&lt;/option&gt;
+          &lt;option value="openai"&gt;OpenAI API&lt;/option&gt;
+          &lt;option value="anthropic"&gt;Anthropic API&lt;/option&gt;
+        &lt;/select&gt;
+        &lt;label&gt;Endpoint URL&lt;/label&gt;&lt;input v-model="cfg.llm.endpoint" placeholder="http://localhost:11434" /&gt;
+        &lt;label&gt;Model Name&lt;/label&gt;&lt;input v-model="cfg.llm.model" placeholder="qwen3.5:9b" /&gt;
+        &lt;label v-if="cfg.llm.provider !== 'ollama'"&gt;API Key&lt;/label&gt;
+        &lt;input v-if="cfg.llm.provider !== 'ollama'" v-model="cfg.llm.api_key" type="password" placeholder="sk-..." /&gt;
+        &lt;label class="mt-4"&gt;Backup Target&lt;/label&gt;
+        &lt;input v-model="cfg.backup.target" placeholder="rclone remote:path or s3://bucket" /&gt;
+        &lt;div class="flex"&gt;&lt;button class="btn" @click="save"&gt;Save&lt;/button&gt;&lt;span v-if="msg" :class="'badge ' + (msgOk ? 'badge-green' : 'badge-yellow')"&gt;{{msg}}&lt;/span&gt;&lt;/div&gt;
+      &lt;/div&gt;`,
+      setup() {
+        const cfg = ref({llm:{provider:'ollama',endpoint:'http://host.docker.internal:11434',model:'qwen3.5:9b'},backup:{target:'',enabled:false}})
+        const msg = ref('')
+        const msgOk = ref(false)
+
+        onMounted(async () => {
+          const r = await fetch(API+'/api/config')
+          cfg.value = await r.json()
+        })
+
+        async function save() {
+          await fetch(API+'/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(cfg.value)})
+          msg.value = 'Saved'
+          msgOk.value = true
+          setTimeout(() => msg.value = '', 2000)
+        }
+
+        return { cfg, save, msg, msgOk }
+      }
+    }
+
+    const Activity = {
+      template: `&lt;div class="card"&gt;
+        &lt;h2&gt;Activity Log&lt;/h2&gt;
+        &lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Action&lt;/th&gt;&lt;th&gt;Detail&lt;/th&gt;&lt;th&gt;User&lt;/th&gt;&lt;th&gt;Time&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;&lt;tr v-for="a in activity" :key="a.id"&gt;
+            &lt;td&gt;&lt;span class="badge badge-blue"&gt;{{a.action}}&lt;/span&gt;&lt;/td&gt;
+            &lt;td&gt;{{a.detail}}&lt;/td&gt;
+            &lt;td&gt;{{a.user}}&lt;/td&gt;
+            &lt;td&gt;{{a.created_at?.slice(0,19)?.replace('T',' ')}}&lt;/td&gt;
+          &lt;/tr&gt;&lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;`,
+      setup() {
+        const activity = ref([])
+        onMounted(async () => {
+          const r = await fetch(API+'/api/activity')
+          activity.value = await r.json()
+        })
+        return { activity }
+      }
+    }
+
+    // --- Router ---
+    const routes = [
+      { path: '/', component: Home },
+      { path: '/documents', component: Documents },
+      { path: '/settings', component: Settings },
+      { path: '/activity', component: Activity },
+    ]
+    const router = createRouter({ history: createWebHistory(), routes })
+
+    // --- App shell ---
+    const app = createApp({
+      template: `&lt;div class="app"&gt;
+        &lt;h1 style="margin-bottom:20px;font-size:24px"&gt;📘 SOP Wiki &lt;span style="font-size:12px;color:#64748b"&gt;v1.0.0&lt;/span&gt;&lt;/h1&gt;
+        &lt;nav&gt;
+          &lt;router-link to="/"&gt;🏠 Home&lt;/router-link&gt;
+          &lt;router-link to="/documents"&gt;📄 Documents&lt;/router-link&gt;
+          &lt;router-link to="/settings"&gt;⚙️ Settings&lt;/router-link&gt;
+          &lt;router-link to="/activity"&gt;📋 Activity&lt;/router-link&gt;
+        &lt;/nav&gt;
+        &lt;router-view&gt;&lt;/router-view&gt;
+      &lt;/div&gt;`
+    })
+    app.use(router)
+    app.mount('#app')
+  </script>
+</body>
+</html>
